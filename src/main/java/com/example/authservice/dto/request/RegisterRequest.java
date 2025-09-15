@@ -9,6 +9,7 @@ import java.time.LocalDate;
 
 @Data
 public class RegisterRequest {
+
     @NotBlank
     private String userCode;
 
@@ -16,7 +17,7 @@ public class RegisterRequest {
     private String email;
 
     @NotBlank
-    @Size(min = 6)
+    @Size(min = 6,message = "Mật khẩu không được ngắn hơn 6 ký tự")
     private String password;
 
     @NotBlank
