@@ -37,9 +37,10 @@ public class AuthService {
 
     // Đăng ký
     public void register(RegisterRequest req) {
-//        if (accountRepository.findByEmail(req.getEmail()).isPresent()) {
-//            throw new BadRequestException("Email đã tồn tại");
-//        }
+
+        if (accountRepository.findByEmail(req.getEmail()).isPresent()) {
+            throw new BadRequestException("Email đã tồn tại");
+        }
 
         if(accountRepository.findByUserCode(req.getUserCode()) != null){
             throw new BadRequestException("Student code đã tồn tại");
@@ -145,6 +146,14 @@ public class AuthService {
             throw new RuntimeException("Tài khoản chưa xác thực email.");
         }
 
+        if (account.getStatus() == 2) {
+            throw new BadRequestException("Tài khoản đã bị khóa, vui lòng liên hệ quản trị viên");
+        }
+
+        if (!passwordEncoder.matches(request.getPassword(), account.getPassword())) {
+            throw new BadRequestException("Mật khẩu không chính xác");
+        }
+
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
         );
@@ -161,4 +170,70 @@ public class AuthService {
             default -> "GUEST";
         };
     }
+
+    public void forgotPassword(ForgotPasswordRequest request) {
+        Account account = accountRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new BadRequestException("Email không tồn tại"));
+
+        // vô hiệu hóa OTP cũ nếu còn
+        verificationRepo.findByAccountIdAndUsedFalseAndStatus(account.getId(), 1)
+                .ifPresent(v -> {
+                    v.setStatus(0);
+                    verificationRepo.save(v);
+                });
+
+        String otp = String.format("%06d", new Random().nextInt(999999));
+        Verification v = new Verification();
+        v.setAccount(account);
+        v.setOtpCode(otp);
+        v.setExpiresAt(LocalDateTime.now().plusMinutes(5));
+        verificationRepo.save(v);
+
+        UserByAccountIdResponse user = userClient.getUserByAccountId(account.getId());
+        String fullname = user.getFullName();
+
+        SendRequest sendReq = new SendRequest();
+        sendReq.setRecipient(request.getEmail());
+        sendReq.setTemplateCode("FORGOT_PASSWORD");
+        sendReq.setParams(Map.of("code", otp, "minutes", "5", "username", fullname));
+        sendReq.setDedupeKey("forgot-" + request.getEmail());
+
+        notificationClient.sendVerificationEmail(sendReq);
+    }
+
+    public void resetPassword(ResetPasswordRequest request) {
+        Account account = accountRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new BadRequestException("Email không tồn tại"));
+
+        Verification v = verificationRepo
+                .findByAccountIdAndOtpCodeAndUsedFalseAndStatus(account.getId(),request.getOtpCode(), 1)
+                .orElseThrow(() -> new BadRequestException("OTP không hợp lệ"));
+
+        if (v.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new BadRequestException("OTP đã hết hạn");
+        }
+
+        v.setUsed(true);
+        verificationRepo.save(v);
+
+        account.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        accountRepository.save(account);
+    }
+
+    public void changePassword(ChangePasswordRequest request, String email) {
+        Account account = accountRepository.findByEmail(email)
+                .orElseThrow(() -> new BadRequestException("Không tìm thấy tài khoản"));
+
+        if (!passwordEncoder.matches(request.getOldPassword(), account.getPassword())) {
+            throw new BadRequestException("Mật khẩu cũ không chính xác");
+        }
+
+        if (passwordEncoder.matches(request.getNewPassword(), account.getPassword())) {
+            throw new BadRequestException("Mật khẩu mới không được trùng với mật khẩu cũ");
+        }
+
+        account.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        accountRepository.save(account);
+    }
+
 }
