@@ -1,14 +1,13 @@
 package com.example.authservice.controller;
 
-import com.example.authservice.dto.request.LoginRequest;
-import com.example.authservice.dto.request.RegisterRequest;
-import com.example.authservice.dto.request.SendBackOtpRequest;
-import com.example.authservice.dto.request.VerifyRequest;
+import com.example.authservice.dto.request.*;
 import com.example.authservice.dto.response.LoginResponse;
 import com.example.authservice.service.AuthService;
+import com.example.authservice.service.ChangePasswordRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +41,29 @@ public class AuthController {
     public ResponseEntity<String> sendBackOtp(@Valid @RequestBody SendBackOtpRequest request){
         authService.sendBackOtp(request);
         return ResponseEntity.ok("Đã gửi lại mã OTP thành công. Vui lòng kiểm tra email để xác thực lại OTP.");
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<String> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request){
+        authService.forgotPassword(request);
+        return ResponseEntity.ok("Đã gửi mã OTP về email. Vui lòng lấy OTP mới nhất để thực hiện tạo mật khẩu mới.");
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<String> resetPassword(@Valid @RequestBody ResetPasswordRequest request){
+        authService.resetPassword(request);
+        return ResponseEntity.ok("Đã tạo mật khẩu mới thành công. Vui lòng ghi nhớ thật kỹ mật khẩu mới.");
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<String> changePassword(@Valid @RequestBody ChangePasswordRequest request){
+
+        String currentUserEmail = SecurityContextHolder.getContext()
+                .getAuthentication()
+                .getName();
+
+        authService.changePassword(request, currentUserEmail);
+        return ResponseEntity.ok("Đổi mật khẩu thành công.");
     }
 }
 
